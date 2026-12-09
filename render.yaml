@@ -1,0 +1,32 @@
+# Render Blueprint — New + > Blueprint, GitHub repo select karo.
+# NOTE: plan / region / Postgres free-tier rules Render pe change hote rehte hain —
+# deploy se pehle render.com/pricing check kar lena.
+services:
+  - type: web
+    name: ludo-royale-bot
+    runtime: python
+    plan: starter            # free chahiye to "free" (15 min idle pe sleep hota hai — README dekho)
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m bot.main
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: BOT_TOKEN
+        sync: false            # dashboard me daalna (BotFather token)
+      - key: ADMIN_IDS
+        sync: false            # tumhari numeric Telegram ID, comma separated
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: USE_CUSTOM_EMOJI
+        value: "0"             # Premium emoji IDs daalne ke baad "1"
+      - key: CUSTOM_EMOJI
+        value: "{}"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ludo-db
+          property: connectionString
+
+databases:
+  - name: ludo-db
+    plan: basic-256mb        # free Postgres ki expiry hoti hai — persistent chahiye to paid ya Neon/Supabase
