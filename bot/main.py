@@ -68,7 +68,8 @@ async def build() -> tuple:
 async def set_commands(bot: Bot) -> None:
     await bot.set_my_commands([
         BotCommand(command="start", description="🎲 Menu / Play"),
-        BotCommand(command="ludo", description="👥 Group me room kholo"),
+        BotCommand(command="menu", description="📋 Main menu"),
+        BotCommand(command="ludo", description="👥 Open a room in a group"),
         BotCommand(command="tournament", description="🏆 Tournaments"),
         BotCommand(command="profile", description="👤 Profile & stats"),
         BotCommand(command="top", description="🏆 Leaderboard"),
@@ -77,6 +78,13 @@ async def set_commands(bot: Bot) -> None:
         BotCommand(command="rules", description="📖 Rules"),
         BotCommand(command="stopludo", description="🛑 Close the room"),
     ])
+    for fn, kw in ((bot.set_my_name, {"name": "Ludo King Tournament"}),
+                   (bot.set_my_short_description, {"short_description": "🎲 Real Ludo with friends & bots · knockout tournaments · live rooms · daily rewards"}),
+                   (bot.set_my_description, {"description": "Play real Ludo — 3D dice, sound & music, rooms for friends and groups, knockout tournaments, ELO ranks, daily rewards and premium skins. Tap START to play!"})):
+        try:
+            await fn(**kw)
+        except Exception:
+            log.warning("profile text update skipped: %s", fn.__name__)
     if settings.webhook_base:
         try:
             await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(

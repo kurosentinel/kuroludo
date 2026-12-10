@@ -35,10 +35,11 @@ def _user(h: dict) -> Optional[SimpleNamespace]:
     if not h:
         return None
     i = lambda f, d=0: int(float(h.get(f, d) or d))
-    return SimpleNamespace(
+    owner = int(float(h.get("id", 0) or 0)) in settings.admin_ids
+    return SimpleNamespace(owner=owner,
         id=i("id"), name=h.get("name", ""), username=h.get("username") or None, coins=i("coins"), xp=i("xp"),
         games=i("games"), wins=i("wins"), elo=i("elo", 1000), streak=i("streak"), last_daily=i("last_daily", -1),
-        is_premium=h.get("premium") == "1", banned=h.get("banned") == "1", theme=h.get("theme") or "classic",
+        is_premium=owner or h.get("premium") == "1", banned=h.get("banned") == "1", theme=h.get("theme") or "classic",
         dice=h.get("dice") or "classic", owned=h.get("owned") or "[]", joined=float(h.get("joined") or 0))
 
 
@@ -203,9 +204,11 @@ class DB:
 
     # ----------------------------------------------------- shop / cosmetics
     async def profile(self, uid: int) -> dict:
+        from .items import CATALOG
         u = await self.get(uid)
         return dict(uid=u.id, name=u.name, coins=u.coins, wins=u.wins, games=u.games, elo=u.elo, xp=u.xp,
-                    streak=u.streak, premium=u.is_premium, theme=u.theme, dice=u.dice, owned=json.loads(u.owned or "[]"),
+                    streak=u.streak, premium=u.is_premium, owner=u.owner, theme=u.theme, dice=u.dice,
+                    owned=(list(CATALOG) if u.owner else json.loads(u.owned or "[]")),
                     can_daily=u.last_daily != today_idx() and not await self.r.exists(f"daily:{uid}:{today_idx()}"),
                     rank=await self.rank(uid))
 
@@ -234,7 +237,7 @@ class DB:
         u = await self.get(uid)
         owned = json.loads(u.owned or "[]")
         free = it["price"] == 0 and not it.get("premium")
-        if not (free or item in owned or (it.get("premium") and u.is_premium)):
+        if not (u.owner or free or item in owned or (it.get("premium") and u.is_premium)):
             return False, "Buy it first"
         await self.r.hset(_k(uid), "theme" if it["kind"] == "theme" else "dice", item.split(":")[1])
         return True, "Equipped"

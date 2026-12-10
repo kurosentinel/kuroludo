@@ -10,7 +10,7 @@ from aiogram import Bot, F, Router
 from aiogram.enums import ChatMemberStatus, ChatType
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject
-from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice,
+from aiogram.types import (ChatMemberUpdated, BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice,
                            Message, PreCheckoutQuery, WebAppInfo)
 
 from .banner import welcome_png
@@ -19,7 +19,7 @@ from .db import DB
 from .emoji import btn_extra, ce
 from .rooms import Hub, Room
 from .tournament import ENTRIES, SIZES, Tournament
-from .style import bd, sc
+from .style import bd, sb, sc
 
 log = logging.getLogger("ludo.handlers")
 router = Router()
@@ -50,43 +50,35 @@ def webapp_btn(text: str, room: str = "", **extra) -> InlineKeyboardButton:
 
 def main_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [webapp_btn(f"🎲 {sc('play now')}", **btn_extra("dice", "success"))],
-        [InlineKeyboardButton(text=f"➕ {sc('add to group')}", url=f"https://t.me/{settings.bot_username}?startgroup=true"),
-         InlineKeyboardButton(text=f"🏆 {sc('tournaments')}", url=settings.group_url)],
-        [btn(f"👤 {sc('profile')}", "m:profile"), btn(f"🥇 {sc('top')}", "m:top")],
-        [btn(f"🎁 {sc('daily')}", "m:daily"), btn(f"🛒 {sc('shop')}", "m:shop")],
-        [btn(f"📖 {sc('rules')}", "m:rules"),
-         InlineKeyboardButton(text=f"👨‍💻 {sc('developer')}", url=f"https://t.me/{settings.dev_handle}")],
+        [webapp_btn(f"🎲 {bd('PLAY NOW')}", **btn_extra("dice", "success"))],
+        [webapp_btn(f"🏆 {sc('tournaments')}", "t_open", **btn_extra("crown", "primary")),
+         InlineKeyboardButton(text=f"👥 {sc('add to group')}", url=f"https://t.me/{settings.bot_username}?startgroup=true",
+                              **btn_extra(None, "primary"))],
+        [btn(f"👤 {sc('profile')}", "m:profile", **btn_extra(None, "primary")), btn(f"🥇 {sc('top')}", "m:top", **btn_extra(None, "primary"))],
+        [btn(f"🎁 {sc('daily')}", "m:daily", **btn_extra("coin", "success")), btn(f"🛒 {sc('shop')}", "m:shop", **btn_extra(None, "success"))],
+        [btn(f"📖 {sc('rules')}", "m:rules"), InlineKeyboardButton(text=f"💬 {sc('group')}", url=settings.group_url)],
+        [InlineKeyboardButton(text=f"👨‍💻 {sc('developer')}", url=f"https://t.me/{settings.dev_handle}")],
     ])
 
 
 def welcome_text(name: str, u=None, rank: int = 0) -> str:
     n = html.escape(name)
-    card = ""
+    stats = ""
     if u is not None:
         wr = f"{u.wins * 100 // u.games}%" if u.games else "—"
-        daily = f"🎁 <b>{sc('daily bonus ready')}</b>" if getattr(u, "can_daily", False) else f"🔥 {sc('streak')} <b>{u.streak}</b>"
-        card = (
-            f"<blockquote expandable>"
-            f"{ce('coin', '🪙')} <b>{u.coins}</b>  ·  📈 {sc('elo')} <b>{u.elo}</b>  ·  🏅 <b>#{rank or '—'}</b>\n"
-            f"🏆 {sc('wins')} <b>{u.wins}</b>/{u.games} ({wr})  ·  {daily}"
-            f"</blockquote>\n\n"
-        )
-    vip = f"💎 <b>{sc('premium perks active')}</b> — {sc('exclusive themes & dice')}\n\n" if u is not None and getattr(u, "premium", False) else ""
+        bonus = f"🎁 <b>{bd('BONUS READY')}</b>" if getattr(u, "can_daily", False) else f"🔥 <b>{u.streak}</b> {sc('streak')}"
+        vip = f" · 👑 <b>{sc('owner')}</b>" if getattr(u, "owner", False) else (" · 💎 <b>VIP</b>" if getattr(u, "premium", False) else "")
+        stats = (f"{ce('coin', '🪙')} <b>{u.coins}</b> · 📈 <b>{u.elo}</b> · 🏅 <b>#{rank or '—'}</b> · 🏆 <b>{u.wins}</b>/{u.games} ({wr}){vip}\n"
+                 f"{bonus}\n")
     return (
-        f"{ce('dice', '🎲')} <b>{bd('LUDO KING TOURNAMENT')}</b>\n{LINE}\n\n"
-        f"{sc('hey')} <b>{n}</b> 👋  {sc('welcome to the royal ludo arena')}!\n\n"
-        f"{card}{vip}"
-        f"<blockquote>"
-        f"✦ <b>{sc('real ludo board')}</b> — {sc('smooth animations, 3d dice')}\n"
-        f"✦ <b>{sc('2-4 players')}</b> — {sc('friends, groups or bots')}\n"
-        f"✦ <b>{sc('knockout tournaments')}</b> — {sc('prize pools & champions')}\n"
-        f"✦ <b>{sc('sound & music')}</b> — {sc('full game feel')}\n"
-        f"✦ <b>{sc('themes & dice skins')}</b> — {sc('premium collection')} 💎\n"
-        f"✦ <b>{sc('daily rewards, elo & leaderboard')}</b>"
-        f"</blockquote>\n\n"
-        f"{ce('crown', '👑')} <b>{sc('tap')}</b> <b>{bd('PLAY NOW')}</b> {sc('to start')}!\n"
-        f"{sc('in groups')}: <code>/ludo</code> {sc('to open a room')} 🎯"
+        f"{ce('dice', '🎲')} <b>{bd('LUDO KING')}</b> ✦ <b>{sb('TOURNAMENT')}</b>\n"
+        f"{sc('hey')} <b>{n}</b> 👋 {sc('ready to rule the board')}?\n"
+        f"{stats}"
+        f"<blockquote>✦ <b>{bd('Real Ludo')}</b> · {sc('3d dice, sound & music')}\n"
+        f"✦ <b>{bd('Live Rooms')}</b> · {sc('friends, groups, bots')}\n"
+        f"✦ <b>{bd('Tournaments')}</b> · {sc('knockout brackets & prizes')}\n"
+        f"✦ <b>{bd('Rewards')}</b> · {sc('daily bonus, elo, skins')} 💎</blockquote>"
+        f"{ce('crown', '👑')} {sb('Tap')} <b>{bd('PLAY NOW')}</b> {sc('or use')} <code>/ludo</code> {sc('in groups')}"
     )
 
 
@@ -126,6 +118,26 @@ async def cmd_start(m: Message, command: CommandObject, bot: Bot, db: DB):
     except Exception:
         log.exception("banner/effect failed")
         await m.answer(text, reply_markup=main_menu())
+
+
+@router.message(Command("menu"))
+async def cmd_menu(m: Message, command: CommandObject, bot: Bot, db: DB):
+    await cmd_start(m, CommandObject(prefix="/", command="start", args=None), bot, db)
+
+
+@router.my_chat_member()
+async def on_added(ev: ChatMemberUpdated, bot: Bot):
+    """Greet a group when the bot is added."""
+    if ev.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP) and ev.new_chat_member.status in (
+            ChatMemberStatus.MEMBER, ChatMemberStatus.ADMINISTRATOR):
+        kb = InlineKeyboardMarkup(inline_keyboard=[[webapp_btn(f"🎲 {bd('PLAY NOW')}", **btn_extra("dice", "success"))]])
+        try:
+            await bot.send_message(ev.chat.id, (
+                f"🎲 <b>{bd('LUDO KING')}</b> ✦ <b>{sb('TOURNAMENT')}</b>\n"
+                f"{sc('thanks for adding me')}! ✦ <code>/ludo</code> {sc('opens a room')} · <code>/tournament</code> {sc('for admins')}"),
+                reply_markup=kb)
+        except Exception:
+            log.warning("group greeting failed")
 
 
 @router.message(Command("help"))

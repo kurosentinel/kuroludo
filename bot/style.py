@@ -28,3 +28,19 @@ def bd(text: str) -> str:
 def title(text: str) -> str:
     """Bold headline."""
     return bd(text.upper())
+
+
+def sb(text: str) -> str:
+    """serif bold: 'Ludo 7' -> '𝐋𝐮𝐝𝐨 𝟕'"""
+    out = []
+    for c in text:
+        o = ord(c)
+        if "A" <= c <= "Z":
+            out.append(chr(0x1D400 + o - 65))
+        elif "a" <= c <= "z":
+            out.append(chr(0x1D41A + o - 97))
+        elif "0" <= c <= "9":
+            out.append(chr(0x1D7CE + o - 48))
+        else:
+            out.append(c)
+    return "".join(out)

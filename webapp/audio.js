@@ -11,7 +11,7 @@
     ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
     sfxGain = ctx.createGain(); sfxGain.gain.value = S.sfx ? 1 : 0; sfxGain.connect(master);
     musGain = ctx.createGain(); musGain.gain.value = S.music ? 0.16 : 0; musGain.connect(master);
-    startMusic();
+    startMusic(); loadOverrides();
   }
   function tone(f, t0, dur, type, vol, dest, slide) {
     const o = ctx.createOscillator(), g = ctx.createGain();
@@ -28,8 +28,25 @@
     const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = freq || 1800; f.Q.value = 0.8;
     const g = ctx.createGain(); g.gain.value = vol; s.connect(f); f.connect(g); g.connect(sfxGain); s.start(t0);
   }
+  // Optional real audio: drop mp3 files in webapp/sfx/ named like the effect (roll.mp3, win.mp3, ...) and music.mp3.
+  const FILES = {}; let musicEl = null;
+  function loadOverrides() {
+    Object.keys(SFX).forEach(n => fetch("/app/sfx/" + n + ".mp3").then(r => r.ok && r.headers.get("content-type") !== "text/html" ? r.arrayBuffer() : null)
+      .then(b => b && ctx.decodeAudioData(b)).then(buf => { if (buf) FILES[n] = buf; }).catch(() => {}));
+    fetch("/app/sfx/music.mp3", { method: "HEAD" }).then(r => {
+      if (!r.ok || (r.headers.get("content-type") || "").includes("html")) return;
+      musicEl = new Audio("/app/sfx/music.mp3"); musicEl.loop = true; musicEl.volume = 0.35;
+      clearInterval(mtimer); mtimer = 1; if (S.music) musicEl.play().catch(() => {});
+    }).catch(() => {});
+  }
   const SFX = {
-    roll() { const t = ctx.currentTime; for (let i = 0; i < 9; i++) noise(t + i * 0.09 + Math.random() * 0.03, 0.06, 0.5, 900 + Math.random() * 1800); },
+    roll() { // wooden dice tumbling in a cup, then bouncing on the table
+      const t = ctx.currentTime;
+      const click = (at, v, f) => { noise(at, 0.035, v, f); tone(120 + Math.random() * 90, at, 0.06, "sine", v * 0.55, null, 55); };
+      let at = t;
+      for (let i = 0; i < 16; i++) { click(at, 0.22 + Math.random() * 0.22, 2200 + Math.random() * 2600); at += 0.028 + Math.random() * 0.03; }
+      [0.1, 0.17, 0.26, 0.4, 0.62].forEach((gap, k) => { at += gap; click(at, 0.5 - k * 0.07, 1400 + k * 300); });
+    },
     land() { const t = ctx.currentTime; tone(160, t, 0.14, "sine", 0.6, null, 70); noise(t, 0.05, 0.35, 2500); },
     step() { const t = ctx.currentTime; tone(520 + Math.random() * 40, t, 0.07, "triangle", 0.22); },
     out() { const t = ctx.currentTime; tone(440, t, 0.12, "square", 0.15); tone(660, t + 0.08, 0.16, "square", 0.15); tone(880, t + 0.16, 0.2, "square", 0.12); },
@@ -69,9 +86,9 @@
   }
   window.Snd = {
     S, init,
-    p(name) { if (!S.sfx) return; init(); if (ctx && SFX[name]) try { SFX[name](); } catch (e) {} },
+    p(name) { if (!S.sfx) return; init(); if (!ctx) return; if (FILES[name]) { const b = ctx.createBufferSource(); b.buffer = FILES[name]; b.connect(sfxGain); b.start(); return; } if (SFX[name]) try { SFX[name](); } catch (e) {} },
     setSfx(v) { S.sfx = v; save(); if (sfxGain) sfxGain.gain.value = v ? 1 : 0; if (v) this.p("pop"); },
-    setMusic(v) { S.music = v; save(); init(); if (musGain) musGain.gain.setTargetAtTime(v ? 0.16 : 0, ctx.currentTime, 0.15); },
+    setMusic(v) { S.music = v; save(); init(); if (musicEl) { v ? musicEl.play().catch(() => {}) : musicEl.pause(); } if (musGain) musGain.gain.setTargetAtTime(v ? 0.16 : 0, ctx.currentTime, 0.15); },
   };
   ["pointerdown", "touchstart", "keydown"].forEach(e => window.addEventListener(e, init, { once: true, passive: true }));
 })();
