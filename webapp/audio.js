@@ -36,7 +36,7 @@
     fetch("/app/sfx/music.mp3", { method: "HEAD" }).then(r => {
       if (!r.ok || (r.headers.get("content-type") || "").includes("html")) return;
       musicEl = new Audio("/app/sfx/music.mp3"); musicEl.loop = true; musicEl.volume = 0.35;
-      clearInterval(mtimer); mtimer = 1; if (S.music) musicEl.play().catch(() => {});
+      clearInterval(mtimer); mtimer = 1; if (S.music) musicEl.play().catch(() => { musicEl = null; mtimer = null; startMusic(); });
     }).catch(() => {});
   }
   const SFX = {
