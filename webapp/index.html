@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f3f7ff">
+<title>Ludo King Tournament</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body>
+<div class="aurora"><i></i><i></i><i></i></div>
+<div id="app">
+  <div id="toast"></div>
+
+  <!-- ============ HOME ============ -->
+  <section id="home" class="screen">
+    <header class="top">
+      <button class="who" id="btnProfile">
+        <div class="avatar" id="avatar"><span id="avatarTxt">?</span></div>
+        <div class="whoTxt"><div class="nm" id="meName">Loading…</div>
+          <div class="lvl"><span id="lvlTxt">LV 1</span><div class="xpbar"><i id="xpFill"></i></div></div></div>
+      </button>
+      <div class="chips">
+        <div class="coinPill"><svg viewBox="0 0 24 24" class="ico coin"><circle cx="12" cy="12" r="10" fill="url(#gCoin)"/><circle cx="12" cy="12" r="7" fill="none" stroke="#fff8" stroke-width="1.4"/><path d="M12 7.5v9M9.5 10c0-1 1-1.6 2.5-1.6s2.5.6 2.5 1.6-1 1.4-2.5 1.8-2.5.8-2.5 1.8 1 1.6 2.5 1.6 2.5-.6 2.5-1.6" fill="none" stroke="#9a6b00" stroke-width="1.3" stroke-linecap="round"/></svg><b id="coins">0</b></div>
+        <button class="icon" id="btnSound" aria-label="Sound"><svg viewBox="0 0 24 24" class="ico"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        <button class="icon" id="btnMusic" aria-label="Music"><svg viewBox="0 0 24 24" class="ico"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="currentColor"/><circle cx="16.5" cy="16" r="2.8" fill="currentColor"/></svg></button>
+      </div>
+    </header>
+
+    <div class="hero glass">
+      <div class="heroArt" aria-hidden="true">
+        <svg viewBox="0 0 220 150" class="art">
+          <defs>
+            <linearGradient id="hb" x1="0" x2="1"><stop offset="0" stop-color="#7fb0ff"/><stop offset=".5" stop-color="#2f6bff"/><stop offset="1" stop-color="#1237a8"/></linearGradient>
+            <linearGradient id="hr" x1="0" x2="1"><stop offset="0" stop-color="#ff8a80"/><stop offset=".5" stop-color="#e53935"/><stop offset="1" stop-color="#a31515"/></linearGradient>
+            <radialGradient id="hh" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#7fb0ff"/><stop offset="1" stop-color="#1d4ed8"/></radialGradient>
+            <radialGradient id="hhr" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#ff8a80"/><stop offset="1" stop-color="#c62828"/></radialGradient>
+            <linearGradient id="hd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#dbe7ff"/></linearGradient>
+          </defs>
+          <ellipse cx="110" cy="138" rx="90" ry="9" fill="#1d4ed8" opacity=".14"/>
+          <g class="fl1"><ellipse cx="52" cy="128" rx="20" ry="6" fill="#0a1633" opacity=".15"/><path d="M33 128c1-18 9-26 11-40h16c2 14 10 22 11 40z" fill="url(#hb)"/><ellipse cx="52" cy="128" rx="21" ry="7" fill="#1237a8"/><circle cx="52" cy="76" r="17" fill="url(#hh)"/></g>
+          <g class="fl2"><ellipse cx="170" cy="128" rx="20" ry="6" fill="#0a1633" opacity=".15"/><path d="M151 128c1-18 9-26 11-40h16c2 14 10 22 11 40z" fill="url(#hr)"/><ellipse cx="170" cy="128" rx="21" ry="7" fill="#a31515"/><circle cx="170" cy="76" r="17" fill="url(#hhr)"/></g>
+          <g class="fl3" transform="translate(76 22)"><rect x="0" y="0" width="68" height="68" rx="16" fill="url(#hd)" stroke="#b7c9f5" stroke-width="2"/><rect x="4" y="4" width="60" height="30" rx="13" fill="#fff" opacity=".55"/>
+            <g fill="#1d4ed8"><circle cx="20" cy="20" r="6.5"/><circle cx="48" cy="20" r="6.5"/><circle cx="20" cy="34" r="6.5"/><circle cx="48" cy="34" r="6.5"/><circle cx="20" cy="48" r="6.5"/><circle cx="48" cy="48" r="6.5"/></g></g>
+        </svg>
+      </div>
+      <div class="logo">LUDO KING</div>
+      <div class="logo2"><span>TOURNAMENT</span></div>
+      <div class="tag">Real Ludo · Live rooms · Knockout tournaments</div>
+    </div>
+
+    <div class="menu">
+      <button class="btn primary xl" id="btnBots"><span class="bi"><svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 1 3.7V7h4a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3h4V5.7A2 2 0 0 1 12 2zM8.5 12a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z" fill="currentColor"/></svg></span><div><b>Play vs Bots</b><small>Quick match · no waiting</small></div><i class="chev">›</i></button>
+      <div class="two">
+        <button class="btn glassb" id="btnCreate"><span class="bi b2"><svg viewBox="0 0 24 24"><path d="M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm8.5 1a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 13c-3 0-6 1.6-6 4v2h12v-2c0-2.4-3-4-6-4zm8.5 1c-.6 0-1.1 0-1.6.1 1.2.9 2.1 2.1 2.1 3.9v1h5v-1.5c0-2-2.6-3.5-5.5-3.5z" fill="currentColor"/></svg></span><div><b>Create Room</b><small>Invite friends</small></div></button>
+        <button class="btn glassb" id="btnJoin"><span class="bi b2"><svg viewBox="0 0 24 24"><path d="M14.5 4a5.5 5.5 0 0 0-5.3 7L3 17.2V21h4v-2h2v-2h2l1.8-1.8A5.5 5.5 0 1 0 14.5 4zm1.3 3.2a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2z" fill="currentColor"/></svg></span><div><b>Join Room</b><small>Enter code</small></div></button>
+      </div>
+      <button class="tourCard" id="btnTour">
+        <div class="tcGlow"></div>
+        <div class="tcL"><div class="tcBadge">LIVE</div><b>Tournaments</b><small>Knockout brackets · prize pools</small></div>
+        <svg viewBox="0 0 64 64" class="trophy"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffc83d"/><stop offset="1" stop-color="#e08a00"/></linearGradient></defs><path d="M18 8h28v14c0 9-6 15-14 15s-14-6-14-15z" fill="url(#gT)"/><path d="M18 12H8c0 9 4 14 11 15M46 12h10c0 9-4 14-11 15" fill="none" stroke="#ffc83d" stroke-width="3.5" stroke-linecap="round"/><rect x="28" y="36" width="8" height="10" fill="#f0a800"/><rect x="20" y="46" width="24" height="8" rx="3" fill="url(#gT)"/><path d="M24 12h5v16c-3-2-5-6-5-10z" fill="#fff" opacity=".45"/></svg>
+      </button>
+    </div>
+    <div class="spacer"></div>
+  </section>
+
+  <!-- ============ LOBBY ============ -->
+  <section id="lobby" class="screen hidden">
+    <header class="top"><button class="icon" id="lbBack" aria-label="Back">‹</button>
+      <div class="roomChip"><small>ROOM CODE</small><b id="lbCode"></b></div><div style="width:40px"></div></header>
+    <div class="card glass"><div class="cardH">Players</div><div class="players" id="lbPlayers"></div>
+      <div class="invite"><button class="btn primary sm" id="lbShare">Invite friends</button><button class="btn glassb sm" id="lbCopy">Copy link</button></div></div>
+    <div class="card glass" id="lbSettings"><div class="cardH">Game settings</div>
+      <div class="row"><label>Mode</label><div class="seg" id="segMode"><button data-v="classic">Classic</button><button data-v="quick">Quick</button><button data-v="onekill">One Kill</button></div></div>
+      <div class="row"><label>Turn timer</label><div class="seg" id="segTimer"><button data-v="15">15s</button><button data-v="20">20s</button><button data-v="30">30s</button><button data-v="45">45s</button><button data-v="60">60s</button></div></div>
+      <div class="row"><label>Entry (coins)</label><div class="seg" id="segBet"><button data-v="0">Free</button><button data-v="50">50</button><button data-v="100">100</button><button data-v="250">250</button><button data-v="500">500</button></div></div>
+      <div class="hint">Coins are virtual game currency with no cash value.</div></div>
+    <div class="foot"><button class="btn glassb" id="lbBot">Add bot</button><button class="btn primary xl2" id="lbStart">Start game</button></div>
+  </section>
+
+  <!-- ============ GAME ============ -->
+  <section id="game" class="screen hidden">
+    <div class="gtop"><button class="icon" id="gBack" aria-label="Leave">✕</button>
+      <div class="gtitle" id="gTitle"></div>
+      <div class="gicons"><button class="icon" id="gSound" aria-label="Sound"><svg viewBox="0 0 24 24" class="ico"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        <button class="icon" id="gMusic" aria-label="Music"><svg viewBox="0 0 24 24" class="ico"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="currentColor"/><circle cx="16.5" cy="16" r="2.8" fill="currentColor"/></svg></button></div></div>
+    <div class="prow" id="rowTop"></div>
+    <div class="boardwrap"><svg id="board" viewBox="0 0 15 15" xmlns="http://www.w3.org/2000/svg"></svg><div id="bubbles"></div></div>
+    <div class="prow" id="rowBot"></div>
+    <div class="dock">
+      <div class="status" id="status"></div>
+      <div class="emojis" id="emojis"></div>
+      <div class="quick" id="quick"></div>
+    </div>
+  </section>
+
+  <nav id="nav" class="nav">
+    <button data-n="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg><span>Home</span></button>
+    <button data-n="tour"><svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM5 5H3c0 3 1.5 5 4 5.4M19 5h2c0 3-1.5 5-4 5.4M11 14h2v3h3v3H8v-3h3z" fill="currentColor"/></svg><span>Events</span></button>
+    <button data-n="daily" class="mid"><div class="midBtn"><svg viewBox="0 0 24 24"><path d="M12 8c-1-3-4-4-5.5-2.5S6 9 12 9m0-1c1-3 4-4 5.5-2.5S18 9 12 9M4 10h16v3H4zM5 14h14v6H5zM12 9v11" fill="currentColor"/></svg></div><span>Rewards</span><i class="dot" id="dailyDot"></i></button>
+    <button data-n="shop"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2" fill="currentColor"/></svg><span>Shop</span></button>
+    <button data-n="top"><svg viewBox="0 0 24 24"><path d="M4 20v-7h4v7zM10 20V5h4v15zM16 20v-10h4v10z" fill="currentColor"/></svg><span>Ranks</span></button>
+  </nav>
+
+  <div id="diceHold"></div>
+  <div id="rollBtn" class="dicewrap" role="button" aria-label="Roll dice">
+    <div class="scene" id="diceScene"><div class="cube" id="cube"></div></div><div class="tapTip">TAP</div>
+  </div>
+
+  <div id="sheet" class="sheet hidden"><div class="sheetbody"><div class="grab"></div><button class="close" id="sheetClose" aria-label="Close">✕</button><div id="sheetContent"></div></div></div>
+  <div id="over" class="over hidden"></div>
+</div>
+<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="gCoin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".55" stop-color="#ffc83d"/><stop offset="1" stop-color="#e08a00"/></linearGradient></defs></svg>
+<script src="/app/config.js"></script>
+<script src="/app/audio.js"></script>
+<script src="/app/app.js"></script>
+</body>
+</html>

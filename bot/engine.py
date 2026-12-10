@@ -68,6 +68,7 @@ class Game:
     chat_id: int
     host_id: int
     quick: bool = True
+    one_kill: bool = False  # "kill one and win" mode
     bet: int = 0
     turn_seconds: int = 45
     state: str = "lobby"  # lobby | playing | finished
@@ -193,9 +194,11 @@ class Game:
             captured.append((q, i))
         finished = dst == FINISH
         won = all(t == FINISH for t in p.tokens)
-        if won:
+        killwin = self.one_kill and bool(captured) and not won
+        if won or killwin:
             p.rank = len(self.ranks) + 1
             self.ranks.append(p.user_id)
+        won = won or killwin
         over = self._check_over()
         extra = (d == 6 or bool(captured) or finished) and not won and not over
         self.movable = []

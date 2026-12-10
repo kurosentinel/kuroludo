@@ -1,6 +1,5 @@
 aiogram>=3.31,<4
-SQLAlchemy[asyncio]>=2.0,<3
-asyncpg>=0.29
-aiosqlite>=0.20
+redis>=5.0
+fakeredis>=2.26
 Pillow>=10.1
 python-dotenv>=1.0

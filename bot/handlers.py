@@ -1,65 +1,136 @@
-"""Telegram handlers: commands, menus, economy, shop, admin."""
+"""Telegram handlers: welcome, group rooms (Mini App), economy, shop, admin."""
 from __future__ import annotations
 
 import asyncio
 import html
 import logging
-import time
+from types import SimpleNamespace
 
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatMemberStatus, ChatType
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject
-from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Message,
-                           PreCheckoutQuery)
+from aiogram.types import (BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice,
+                           Message, PreCheckoutQuery, WebAppInfo)
 
+from .banner import welcome_png
 from .config import settings
 from .db import DB
 from .emoji import btn_extra, ce
-from .manager import Manager, btn
+from .rooms import Hub, Room
+from .tournament import ENTRIES, SIZES, Tournament
+from .style import bd, sc
 
 log = logging.getLogger("ludo.handlers")
 router = Router()
-
-RULES = (
-    "📖 <b>Ludo Rules</b>\n\n"
-    "• Token yard se nikalne ke liye <b>6</b> chahiye.\n"
-    "• 6 aane par <b>extra turn</b> (lagatar 3 sixes = turn cancel).\n"
-    "• Opponent ke token pe land karo → wo <b>yard me wapas</b> ⚔️ (extra turn). "
-    "⭐ star aur rang-birange start squares <b>safe</b> hain.\n"
-    "• Token home column me jaye to safe. Home pahunchne ke liye <b>exact</b> number chahiye (extra turn).\n"
-    "• ⚡Quick: pehla jo 4 tokens home laaye wo jeeta. 🏁Full: sabke ranks.\n"
-    "• Timer khatam → auto-play. 3 baar AFK → bot control le leta hai.\n"
-    "• 💰 Bet game: entry fee ka pot winner ko (5% fee burn).\n\n"
-    "Commands: /ludo /profile /top /daily /shop /stopludo /rules"
-)
+LINE = "━━━━━━━━━━━━━━━━"
+MODE_NAME = {"classic": "Classic", "quick": "Quick", "onekill": "One Kill"}
+COLORS = ["🔴", "🟢", "🟡", "🔵"]
 
 
-def main_menu(bot_username: str) -> InlineKeyboardMarkup:
+def btn(text: str, data: str, **extra) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text=text, callback_data=data, **extra)
+
+
+def app_url(room: str = "") -> str:
+    base = settings.webhook_base.rstrip("/") + "/app/"
+    return base + (f"?room={room}" if room else "")
+
+
+def room_link(code: str) -> str:
+    a = f"/{settings.app_short}" if settings.app_short else ""
+    return f"https://t.me/{settings.bot_username}{a}?startapp={code}"
+
+
+def webapp_btn(text: str, room: str = "", **extra) -> InlineKeyboardButton:
+    if settings.webhook_base:
+        return InlineKeyboardButton(text=text, web_app=WebAppInfo(url=app_url(room)), **extra)
+    return InlineKeyboardButton(text=text, url=room_link(room) if room else f"https://t.me/{settings.bot_username}")
+
+
+def main_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🤖 Bot ke saath khelo", callback_data="m:solo", **btn_extra("dice", "success"))],
-        [InlineKeyboardButton(text="👥 Group me add karo", url=f"https://t.me/{bot_username}?startgroup=true")],
-        [btn("👤 Profile", "m:profile"), btn("🏆 Leaderboard", "m:top")],
-        [btn("🎁 Daily", "m:daily"), btn("🛒 Shop", "m:shop")],
-        [btn("📖 Rules", "m:rules")],
+        [webapp_btn(f"🎲 {sc('play now')}", **btn_extra("dice", "success"))],
+        [InlineKeyboardButton(text=f"➕ {sc('add to group')}", url=f"https://t.me/{settings.bot_username}?startgroup=true"),
+         InlineKeyboardButton(text=f"🏆 {sc('tournaments')}", url=settings.group_url)],
+        [btn(f"👤 {sc('profile')}", "m:profile"), btn(f"🥇 {sc('top')}", "m:top")],
+        [btn(f"🎁 {sc('daily')}", "m:daily"), btn(f"🛒 {sc('shop')}", "m:shop")],
+        [btn(f"📖 {sc('rules')}", "m:rules"),
+         InlineKeyboardButton(text=f"👨‍💻 {sc('developer')}", url=f"https://t.me/{settings.dev_handle}")],
     ])
 
 
-def is_private(m: Message) -> bool:
-    return m.chat.type == ChatType.PRIVATE
+def welcome_text(name: str, u=None, rank: int = 0) -> str:
+    n = html.escape(name)
+    card = ""
+    if u is not None:
+        wr = f"{u.wins * 100 // u.games}%" if u.games else "—"
+        daily = f"🎁 <b>{sc('daily bonus ready')}</b>" if getattr(u, "can_daily", False) else f"🔥 {sc('streak')} <b>{u.streak}</b>"
+        card = (
+            f"<blockquote expandable>"
+            f"{ce('coin', '🪙')} <b>{u.coins}</b>  ·  📈 {sc('elo')} <b>{u.elo}</b>  ·  🏅 <b>#{rank or '—'}</b>\n"
+            f"🏆 {sc('wins')} <b>{u.wins}</b>/{u.games} ({wr})  ·  {daily}"
+            f"</blockquote>\n\n"
+        )
+    vip = f"💎 <b>{sc('premium perks active')}</b> — {sc('exclusive themes & dice')}\n\n" if u is not None and getattr(u, "premium", False) else ""
+    return (
+        f"{ce('dice', '🎲')} <b>{bd('LUDO KING TOURNAMENT')}</b>\n{LINE}\n\n"
+        f"{sc('hey')} <b>{n}</b> 👋  {sc('welcome to the royal ludo arena')}!\n\n"
+        f"{card}{vip}"
+        f"<blockquote>"
+        f"✦ <b>{sc('real ludo board')}</b> — {sc('smooth animations, 3d dice')}\n"
+        f"✦ <b>{sc('2-4 players')}</b> — {sc('friends, groups or bots')}\n"
+        f"✦ <b>{sc('knockout tournaments')}</b> — {sc('prize pools & champions')}\n"
+        f"✦ <b>{sc('sound & music')}</b> — {sc('full game feel')}\n"
+        f"✦ <b>{sc('themes & dice skins')}</b> — {sc('premium collection')} 💎\n"
+        f"✦ <b>{sc('daily rewards, elo & leaderboard')}</b>"
+        f"</blockquote>\n\n"
+        f"{ce('crown', '👑')} <b>{sc('tap')}</b> <b>{bd('PLAY NOW')}</b> {sc('to start')}!\n"
+        f"{sc('in groups')}: <code>/ludo</code> {sc('to open a room')} 🎯"
+    )
+
+
+RULES = (
+    f"📖 <b>{bd('LUDO RULES')}</b>\n{LINE}\n\n"
+    f"🚪 <b>{sc('6 = token out')}</b> · {sc('every 6 gives an extra turn')}\n"
+    f"6️⃣6️⃣6️⃣ <b>{sc('three sixes')}</b> {sc('in a row = turn cancelled')}\n"
+    f"⚔️ <b>{sc('capture')}</b> — {sc('land on an opponent to send it home (extra turn)')}\n"
+    f"⭐ <b>{sc('safe squares')}</b> — {sc('stars & colored starts')}\n"
+    f"🏁 <b>{sc('home')}</b> — {sc('exact roll needed (extra turn)')}\n\n"
+    f"🎮 <b>{sc('modes')}</b>\n"
+    f"• <b>Classic</b> — {sc('full ranking')}\n• <b>Quick</b> — {sc('first to finish wins')}\n"
+    f"• <b>One Kill</b> — {sc('first capture wins')}\n\n"
+    f"🪙 {sc('coins are virtual game currency — no real money')}.\n"
+    f"{sc('commands')}: /ludo /profile /top /daily /shop /rules"
+)
 
 
 # ------------------------------------------------------------------ basics
-@router.message(Command("start", "help"))
-async def cmd_start(m: Message, bot: Bot):
-    me = await bot.get_me()
-    name = html.escape(m.from_user.first_name)
-    await m.answer(
-        f"{ce('dice', '🎲')} <b>Ludo Royale me swagat hai, {name}!</b>\n\n"
-        "Group me dosto ke saath ya akele bots ke against khelo — live board, real 🎲 dice, "
-        "coins, ELO, leaderboard aur Stars shop.\n\n"
-        "Group me <b>/ludo</b> likho ya neeche se shuru karo 👇",
-        reply_markup=main_menu(me.username),
-    )
+@router.message(Command("start"))
+async def cmd_start(m: Message, command: CommandObject, bot: Bot, db: DB):
+    arg = (command.args or "").strip().upper()
+    if m.chat.type == ChatType.PRIVATE and len(arg) == 5 and arg.isalnum():
+        return await m.answer(f"🎲 <b>{sc('room')} <code>{arg}</code></b>\n{sc('tap below to join the game')} 👇",
+                              reply_markup=InlineKeyboardMarkup(inline_keyboard=[[webapp_btn(f"▶ {sc('join room')}", arg)]]))
+    u, rank = None, 0
+    try:
+        p = await db.profile(m.from_user.id)
+        u = SimpleNamespace(**p) if isinstance(p, dict) else p
+        rank = int(getattr(u, "rank", 0) or 0)
+    except Exception:
+        log.exception("profile for welcome failed")
+    text = welcome_text(m.from_user.first_name, u, rank)
+    kw = {"message_effect_id": "5046509860389126442"} if m.chat.type == ChatType.PRIVATE else {}
+    try:
+        await m.answer_photo(BufferedInputFile(welcome_png(), "welcome.png"), caption=text, reply_markup=main_menu(), **kw)
+    except Exception:
+        log.exception("banner/effect failed")
+        await m.answer(text, reply_markup=main_menu())
+
+
+@router.message(Command("help"))
+async def cmd_help(m: Message):
+    await m.answer(RULES)
 
 
 @router.message(Command("rules"))
@@ -73,78 +144,156 @@ async def cb_rules(cb: CallbackQuery):
     await cb.answer()
 
 
-# -------------------------------------------------------------------- play
+# -------------------------------------------------------------- group rooms
+def _chat_room(hub: Hub, chat_id: int):
+    return next((r for r in hub.rooms.values() if r.tg_chat_id == chat_id and not r.closed), None)
+
+
 @router.message(Command("ludo"))
-async def cmd_ludo(m: Message, manager: Manager):
+async def cmd_ludo(m: Message, hub: Hub, db: DB):
     if m.chat.type == ChatType.CHANNEL:
         return
-    if m.chat.id in manager.games:
-        return await m.answer("Is chat me pehle se ek game/lobby chal raha hai. Rokne ke liye /stopludo")
-    if is_private(m):
-        kb = InlineKeyboardMarkup(inline_keyboard=[[btn(f"{i} Bot" + ("s" if i > 1 else ""), f"pv:{i}") for i in (1, 2, 3)]])
-        return await m.answer("🤖 Kitne bots ke against khelna hai?", reply_markup=kb)
-    await manager.open_lobby(m.chat.id, m.from_user)
+    if m.chat.type == ChatType.PRIVATE:
+        return await m.answer(f"🎲 <b>{sc('open the game')}</b> 👇",
+                              reply_markup=InlineKeyboardMarkup(inline_keyboard=[[webapp_btn(f"▶ {sc('play now')}")]]))
+    ex = _chat_room(hub, m.chat.id)
+    if ex:
+        return await m.answer(f"⚠️ {sc('a room is already open here')}: <code>{ex.code}</code>\n{sc('stop it with')} /stopludo")
+    u = m.from_user
+    await db.touch(u.id, u.full_name, u.username, bool(u.is_premium))
+    prof = await db.profile(u.id)
+    ctx = dict(uid=u.id, name=u.full_name, premium=bool(u.is_premium), photo=None, dice=prof["dice"])
+    await hub.create_room(None, ctx, {}, m.chat.id)
 
 
-@router.callback_query(F.data == "m:solo")
-async def cb_solo(cb: CallbackQuery):
-    kb = InlineKeyboardMarkup(inline_keyboard=[[btn(f"{i} Bot" + ("s" if i > 1 else ""), f"pv:{i}") for i in (1, 2, 3)]])
-    await cb.message.answer("🤖 Kitne bots ke against khelna hai?", reply_markup=kb)
-    await cb.answer()
+def room_text(room: Room, kind: str) -> str:
+    g = room.game
+    head = f"🎲 <b>{bd('LUDO KING')}</b> · {sc('room')} <code>{room.code}</code>\n{LINE}\n"
+    meta = f"🎮 {sc(MODE_NAME.get(room.mode, room.mode))} · ⏱ {g.turn_seconds}s" + (f" · 🪙 {g.bet}" if g.bet else "")
+    lines = []
+    for i, p in enumerate(g.players):
+        crown = " 👑" if p.user_id == g.host_id else ""
+        mark = COLORS[p.color] if p.color >= 0 else "▫️"
+        lines.append(f"{mark} <b>{html.escape(p.name)}</b>{' 💎' if p.premium else ''}{' 🤖' if p.is_bot and not p.left else ''}{crown}"
+                     + (f"  🏆 #{p.rank}" if p.rank else ""))
+    body = "\n".join(lines) if lines else "—"
+    if kind == "lobby":
+        foot = f"\n\n⏳ <b>{sc('waiting for players')}</b> ({len(g.players)}/4)\n{sc('tap join, host presses start')} 👇"
+    elif kind == "start":
+        foot = f"\n\n🔥 <b>{sc('game is live')}</b> — {sc('tap to play or watch')}!"
+    elif kind == "over":
+        w = next((p for p in g.players if p.rank == 1), None)
+        foot = f"\n\n🏁 <b>{sc('game over')}</b>" + (f"\n👑 {sc('winner')}: <b>{html.escape(w.name)}</b> 🎉" if w else "")
+    else:
+        foot = f"\n\n🛑 <b>{sc('room closed')}</b>"
+    return f"{head}{meta}\n\n{body}{foot}"
 
 
-@router.callback_query(F.data.startswith("pv:"))
-async def cb_pv(cb: CallbackQuery, manager: Manager):
-    if cb.message.chat.type != ChatType.PRIVATE:
-        return await cb.answer()
-    if cb.message.chat.id in manager.games:
-        return await cb.answer("Pehle wala game khatam karo (/stopludo).", show_alert=True)
-    await cb.answer("Game shuru!")
-    await cb.message.delete()
-    await manager.open_lobby(cb.message.chat.id, cb.from_user, vs_bots=int(cb.data[3:]), private=True)
+def make_notifier(bot: Bot):
+    async def notify(room: Room, kind: str) -> None:
+        text = room_text(room, kind)
+        kb = None
+        if kind in ("lobby", "start"):
+            label = f"▶ {sc('join & play')}" if kind == "lobby" else f"👀 {sc('open game')}"
+            kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, url=room_link(room.code))]])
+        if room.tg_msg_id:
+            try:
+                await bot.edit_message_text(text, chat_id=room.tg_chat_id, message_id=room.tg_msg_id, reply_markup=kb)
+                return
+            except TelegramBadRequest as e:
+                if "not modified" in str(e):
+                    return
+        m = await bot.send_message(room.tg_chat_id, text, reply_markup=kb)
+        room.tg_msg_id = m.message_id
+    return notify
 
 
 @router.message(Command("stopludo"))
-async def cmd_stop(m: Message, bot: Bot, manager: Manager):
-    is_admin = m.from_user.id in settings.admin_ids
-    if not is_admin and not is_private(m):
+async def cmd_stop(m: Message, bot: Bot, hub: Hub):
+    room = _chat_room(hub, m.chat.id)
+    if not room:
+        return await m.answer(sc("no room open here"))
+    ok = m.from_user.id in settings.admin_ids or m.from_user.id == room.game.host_id
+    if not ok:
         try:
             cm = await bot.get_chat_member(m.chat.id, m.from_user.id)
-            is_admin = cm.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR)
+            ok = cm.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR)
         except Exception:
             pass
-    err = await manager.stop_game(m.chat.id, m.from_user.id, is_admin)
+    if not ok:
+        return await m.answer(sc("only host or group admin can stop"))
+    async with room.lock:
+        await hub._abort(room, "Room band kar diya gaya 🛑")
+
+
+# ------------------------------------------------------------- tournaments
+def tour_text(t: Tournament, kind: str) -> str:
+    head = f"🏆 <b>{bd('LUDO TOURNAMENT')}</b> · <code>#{t.id}</code>\n{LINE}\n"
+    info = (f"👥 {t.size} {sc('players')} · " + (f"🪙 {t.entry} {sc('entry')} · 🎁 {sc('prize')} <b>{t.prize}</b>" if t.entry else f"🆓 {sc('free entry')}"))
+    names = "\n".join(f"{i}. <b>{html.escape(p['name'])}</b>{' 💎' if p.get('premium') else ''}" for i, p in enumerate(t.players, 1)) or "—"
+    if kind == "done" and t.champion:
+        foot = f"\n\n🏁 <b>{sc('finished')}</b>\n👑 {sc('champion')}: <b>{html.escape(t.champion['name'])}</b> 🎉" + (f" (+{t.prize} 🪙)" if t.entry else "")
+    elif kind == "cancel":
+        foot = f"\n\n🛑 <b>{sc('cancelled')}</b>"
+    elif t.status == "running":
+        foot = f"\n\n🔥 <b>{sc('live')}</b> — {sc(t.stage())}"
+    else:
+        foot = f"\n\n⏳ {sc('open')} ({len(t.players)}/{t.size}) — {sc('tap join')} 👇"
+    return f"{head}{info}\n\n{names}{foot}"
+
+
+def make_tour_notifier(bot: Bot):
+    async def notify(t: Tournament, kind: str) -> None:
+        text = tour_text(t, kind)
+        kb = None
+        if kind in ("update", "start") and t.status in ("open", "running"):
+            label = f"▶ {sc('join tournament')}" if t.status == "open" else f"👀 {sc('open game')}"
+            kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, url=room_link("t_" + t.id))]])
+        if t.msg_id:
+            try:
+                await bot.edit_message_text(text, chat_id=t.chat_id, message_id=t.msg_id, reply_markup=kb)
+                return
+            except TelegramBadRequest as e:
+                if "not modified" in str(e):
+                    return
+        m = await bot.send_message(t.chat_id, text, reply_markup=kb)
+        t.msg_id = m.message_id
+    return notify
+
+
+@router.message(Command("tournament"))
+async def cmd_tournament(m: Message, command: CommandObject, hub: Hub, db: DB):
+    """/tournament [4|8] [entry]  — bot admins post a tournament in this group; everyone else uses the Mini App."""
+    if m.chat.type == ChatType.PRIVATE or m.from_user.id not in settings.admin_ids:
+        return await m.answer(f"🏆 <b>{sc('tournaments live in the mini app')}</b> 👇",
+                              reply_markup=InlineKeyboardMarkup(inline_keyboard=[[webapp_btn(f"🏆 {sc('open tournaments')}")]]))
+    parts = (command.args or "").split()
+    try:
+        size = int(parts[0]) if parts else 4
+        entry = int(parts[1]) if len(parts) > 1 else 0
+    except ValueError:
+        size, entry = 0, -1
+    if size not in SIZES or entry not in ENTRIES:
+        return await m.answer(f"Use: /tournament [{'|'.join(map(str, SIZES))}] [{'|'.join(map(str, ENTRIES))}]")
+    u = m.from_user
+    await db.touch(u.id, u.full_name, u.username, bool(u.is_premium))
+    ctx = dict(uid=u.id, name=u.full_name, premium=bool(u.is_premium), photo=None)
+    err, _t = await hub.tours.create(ctx, size, entry, m.chat.id)
     if err:
         await m.answer(err)
-
-
-@router.callback_query(F.data.startswith("lb:"))
-async def cb_lobby(cb: CallbackQuery, manager: Manager):
-    await manager.on_lobby(cb)
-
-
-@router.callback_query(F.data.regexp(r"^lg:\w+:roll$"))
-async def cb_roll(cb: CallbackQuery, manager: Manager):
-    await manager.on_roll(cb)
-
-
-@router.callback_query(F.data.regexp(r"^lg:\w+:mv:\d$"))
-async def cb_move(cb: CallbackQuery, manager: Manager):
-    await manager.on_move(cb)
 
 
 # ----------------------------------------------------------------- economy
 async def profile_text(db: DB, uid: int) -> str:
     u = await db.get(uid)
     if not u:
-        return "Profile nahi mila — pehle /start karo."
+        return sc("send /start first")
     wr = f"{u.wins * 100 // u.games}%" if u.games else "—"
-    prem = " 💎 Premium" if u.is_premium else ""
-    return (f"👤 <b>{html.escape(u.name)}</b>{prem}\n\n"
-            f"{ce('coin', '💰')} Coins: <b>{u.coins}</b>\n"
-            f"🏆 Wins: <b>{u.wins}</b> / {u.games} games ({wr})\n"
-            f"📈 ELO: <b>{u.elo}</b> · XP {u.xp}\n"
-            f"🔥 Daily streak: {u.streak}")
+    return (f"👤 <b>{html.escape(u.name)}</b>{' 💎' if u.is_premium else ''}\n{LINE}\n"
+            f"{ce('coin', '🪙')} {sc('coins')}: <b>{u.coins}</b>\n"
+            f"🏆 {sc('wins')}: <b>{u.wins}</b> / {u.games} ({wr})\n"
+            f"📈 {sc('elo')}: <b>{u.elo}</b> · {sc('xp')} {u.xp}\n"
+            f"🔥 {sc('streak')}: {u.streak}")
 
 
 @router.message(Command("profile"))
@@ -161,12 +310,11 @@ async def cb_profile(cb: CallbackQuery, db: DB):
 async def top_text(db: DB) -> str:
     rows = await db.top("elo", 10)
     if not rows:
-        return "Abhi leaderboard khali hai — pehla game khelo! 🎲"
+        return f"🏆 {sc('leaderboard is empty — play the first game')}!"
     medals = ["🥇", "🥈", "🥉"]
-    out = ["🏆 <b>Top Players (ELO)</b>\n"]
+    out = [f"🏆 <b>{bd('TOP PLAYERS')}</b>\n{LINE}"]
     for i, u in enumerate(rows):
-        out.append(f"{medals[i] if i < 3 else f'{i + 1}.'} {html.escape(u.name)}{'💎' if u.is_premium else ''}"
-                   f" — {u.elo} · {u.wins}W/{u.games}G")
+        out.append(f"{medals[i] if i < 3 else f'<b>{i + 1}.</b>'} {html.escape(u.name)}{' 💎' if u.is_premium else ''} — <b>{u.elo}</b> · {u.wins}W/{u.games}G")
     return "\n".join(out)
 
 
@@ -184,8 +332,8 @@ async def cb_top(cb: CallbackQuery, db: DB):
 async def daily_text(db: DB, uid: int) -> str:
     ok, amt, streak = await db.daily(uid)
     if not ok:
-        return "🎁 Aaj ka bonus le chuke ho. Kal phir aana! 🌙"
-    return f"🎁 Daily bonus: <b>+{amt}</b> coins!\n🔥 Streak: {streak} din (max bonus 7 din pe)"
+        return f"🎁 {sc('daily bonus already claimed — come back tomorrow')} 🌙"
+    return f"🎁 <b>{sc('daily bonus')}</b>: <b>+{amt}</b> 🪙\n🔥 {sc('streak')}: {streak}"
 
 
 @router.message(Command("daily"))
@@ -201,12 +349,13 @@ async def cb_daily(cb: CallbackQuery, db: DB):
 
 # -------------------------------------------------------------------- shop
 def shop_kb() -> InlineKeyboardMarkup:
-    rows = [[btn(f"⭐ {stars} Stars → {coins} coins", f"shop:{i}")] for i, (stars, coins) in enumerate(settings.packs)]
+    rows = [[btn(f"⭐ {stars} Stars → {coins} 🪙", f"shop:{i}")] for i, (stars, coins) in enumerate(settings.packs)]
+    rows.append([webapp_btn(f"🎨 {sc('themes & dice skins')}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-SHOP_TEXT = ("🛒 <b>Coin Shop</b>\n\nTelegram Stars se coins kharido (bet games ke liye).\n"
-             "Payment problem? /paysupport")
+SHOP_TEXT = (f"🛒 <b>{bd('COIN SHOP')}</b>\n{LINE}\n{sc('buy coins with telegram stars')} ⭐\n"
+             f"{sc('coins are virtual and non-withdrawable')}.\n{sc('payment issue')}? /paysupport")
 
 
 @router.message(Command("shop"))
@@ -226,11 +375,10 @@ async def cb_buy(cb: CallbackQuery, bot: Bot):
     if i >= len(settings.packs):
         return await cb.answer()
     stars, coins = settings.packs[i]
-    await bot.send_invoice(
-        chat_id=cb.from_user.id, title=f"{coins} Ludo Coins", description=f"{coins} coins — Ludo Royale",
-        payload=f"pack:{i}", currency="XTR", prices=[LabeledPrice(label=f"{coins} coins", amount=stars)],
-        provider_token="")
-    await cb.answer("Invoice bheja (DM check karo)")
+    await bot.send_invoice(chat_id=cb.from_user.id, title=f"{coins} Ludo Coins", description=f"{coins} virtual game coins",
+                           payload=f"pack:{i}", currency="XTR", prices=[LabeledPrice(label=f"{coins} coins", amount=stars)],
+                           provider_token="")
+    await cb.answer("Invoice sent — check your DM")
 
 
 @router.pre_checkout_query()
@@ -247,25 +395,23 @@ async def paid(m: Message, db: DB):
     stars, coins = settings.packs[i]
     first = await db.record_payment(sp.telegram_payment_charge_id, m.from_user.id, sp.total_amount, coins)
     if first:
-        await m.answer(f"✅ Payment mila! <b>+{coins}</b> coins add ho gaye. Enjoy! 🎲")
+        await m.answer(f"✅ <b>{sc('payment received')}</b>! <b>+{coins}</b> 🪙")
 
 
 @router.message(Command("paysupport"))
 async def paysupport(m: Message):
-    await m.answer("💬 Payment issue ho to apna charge ID ke saath admin ko message karo. "
-                   "Galat charge pe refund diya jayega.")
+    await m.answer(f"💬 {sc('payment issue? message the developer')}: @{settings.dev_handle}\n{sc('share your charge id for a refund')}.")
 
 
 # ------------------------------------------------------------------- admin
 def is_admin(m: Message) -> bool:
-    return m.from_user and m.from_user.id in settings.admin_ids
+    return bool(m.from_user and m.from_user.id in settings.admin_ids)
 
 
 @router.message(Command("stats"), F.func(is_admin))
-async def adm_stats(m: Message, db: DB, manager: Manager):
+async def adm_stats(m: Message, db: DB, hub: Hub):
     c = await db.counts()
-    await m.answer(f"📊 Users {c['users']} (💎{c['premium']}) · Matches {c['matches']} · "
-                   f"Stars {c['stars']} · Live games {len(manager.games)}")
+    await m.answer(f"📊 Users {c['users']} (💎{c['premium']}) · Matches {c['matches']} · Stars {c['stars']} · Live rooms {len(hub.rooms)}")
 
 
 @router.message(Command("give"), F.func(is_admin))
@@ -282,18 +428,17 @@ async def adm_give(m: Message, command: CommandObject, db: DB):
 async def adm_ban(m: Message, command: CommandObject, db: DB):
     try:
         ok = await db.set_ban(int(command.args), command.command == "ban")
-        await m.answer("✅ Done" if ok else "User nahi mila")
+        await m.answer("✅ Done" if ok else "User not found")
     except Exception:
         await m.answer("Use: /ban <user_id>  |  /unban <user_id>")
 
 
 @router.message(Command("refund"), F.func(is_admin))
 async def adm_refund(m: Message, command: CommandObject, db: DB, bot: Bot):
-    """/refund <charge_id> — refunds Stars and removes the coins."""
     try:
         p = await db.mark_refunded(command.args.strip())
         if not p:
-            return await m.answer("Charge nahi mila / pehle hi refund ho chuka.")
+            return await m.answer("Charge not found or already refunded.")
         await bot.refund_star_payment(user_id=p.user_id, telegram_payment_charge_id=command.args.strip())
         await m.answer("✅ Refunded")
     except Exception as e:

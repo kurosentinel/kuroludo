@@ -9,13 +9,14 @@ from aiohttp import web
 from aiogram import BaseMiddleware, Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import BotCommand, CallbackQuery, Message, TelegramObject
+from aiogram.types import BotCommand, CallbackQuery, MenuButtonWebApp, Message, TelegramObject, WebAppInfo
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 
 from .config import settings
 from .db import DB
-from .handlers import router
-from .manager import Manager
+from .handlers import make_notifier, make_tour_notifier, router
+from .rooms import Hub
+from .web import setup_routes
 
 log = logging.getLogger("ludo")
 
@@ -35,7 +36,7 @@ class UserMiddleware(BaseMiddleware):
             now = time.time()
             if isinstance(event, CallbackQuery):
                 if now - self.last_cb.get(u.id, 0) < 0.35:
-                    await event.answer("😅 Dheere dheere")
+                    await event.answer("😅 Slow down")
                     return
                 self.last_cb[u.id] = now
             if now - self.seen.get(u.id, 0) > 120 or isinstance(event, Message):
@@ -43,7 +44,7 @@ class UserMiddleware(BaseMiddleware):
                 self.seen[u.id] = now
                 if row.banned:
                     if isinstance(event, CallbackQuery):
-                        await event.answer("🚫 Tum banned ho.", show_alert=True)
+                        await event.answer("🚫 You are banned.", show_alert=True)
                     return
         return await handler(event, data)
 
@@ -52,37 +53,60 @@ async def build() -> tuple:
     bot = Bot(settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     db = DB()
     await db.init()
-    manager = Manager(bot, db)
+    hub = Hub(db, settings.bot_token)
+    hub.notifier = make_notifier(bot)
+    hub.tours.notifier = make_tour_notifier(bot)
     dp = Dispatcher()
     mw = UserMiddleware(db)
     dp.message.outer_middleware(mw)
     dp.callback_query.outer_middleware(mw)
     dp.include_router(router)
-    dp["db"], dp["manager"] = db, manager
-    return bot, dp, db, manager
+    dp["db"], dp["hub"] = db, hub
+    return bot, dp, db, hub
 
 
 async def set_commands(bot: Bot) -> None:
     await bot.set_my_commands([
-        BotCommand(command="ludo", description="🎲 Ludo game shuru karo"),
+        BotCommand(command="start", description="🎲 Menu / Play"),
+        BotCommand(command="ludo", description="👥 Group me room kholo"),
+        BotCommand(command="tournament", description="🏆 Tournaments"),
         BotCommand(command="profile", description="👤 Profile & stats"),
         BotCommand(command="top", description="🏆 Leaderboard"),
         BotCommand(command="daily", description="🎁 Daily bonus"),
         BotCommand(command="shop", description="🛒 Coins shop (Stars)"),
         BotCommand(command="rules", description="📖 Rules"),
-        BotCommand(command="stopludo", description="🛑 Game rok do (host/admin)"),
+        BotCommand(command="stopludo", description="🛑 Close the room"),
     ])
+    if settings.webhook_base:
+        try:
+            await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(
+                text="🎲 Play", web_app=WebAppInfo(url=settings.webhook_base.rstrip("/") + "/app/")))
+        except Exception:
+            log.exception("menu button failed")
+
+
+async def start_http(app: web.Application) -> web.AppRunner:
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", settings.port).start()
+    return runner
 
 
 async def run_polling() -> None:
-    bot, dp, db, manager = await build()
+    """Local dev: long polling + Mini App web server on :PORT."""
+    bot, dp, db, hub = await build()
+    app = web.Application()
+    app.router.add_get("/healthz", lambda r: web.Response(text="ok"))
+    setup_routes(app, hub, db, bot)
+    runner = await start_http(app)
+    hub.start_background()
     await bot.delete_webhook(drop_pending_updates=True)
     await set_commands(bot)
-    log.info("restored %s games", await manager.restore())
     try:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
-        await manager.shutdown()
+        await hub.shutdown()
+        await runner.cleanup()
         await db.close()
 
 
@@ -91,26 +115,28 @@ def run_webhook() -> None:
     url = settings.webhook_base.rstrip("/") + path
 
     async def on_startup(app: web.Application) -> None:
-        bot, dp, db, manager = app["ctx"]
+        bot, dp, db, hub = app["ctx"]
         await set_commands(bot)
         await bot.set_webhook(url, secret_token=settings.webhook_secret[:256],
                               allowed_updates=dp.resolve_used_update_types(), drop_pending_updates=False)
-        log.info("webhook set, restored %s games", await manager.restore())
+        hub.start_background()
+        log.info("webhook set -> %s", url.replace(settings.webhook_secret, "***"))
 
     async def on_cleanup(app: web.Application) -> None:
-        bot, dp, db, manager = app["ctx"]
-        await manager.shutdown()
+        bot, dp, db, hub = app["ctx"]
+        await hub.shutdown()
         await bot.session.close()
         await db.close()
 
     async def make_app() -> web.Application:
-        bot, dp, db, manager = await build()
+        bot, dp, db, hub = await build()
         app = web.Application()
-        app["ctx"] = (bot, dp, db, manager)
-        app.router.add_get("/", lambda r: web.Response(text="Ludo bot is alive 🎲"))
+        app["ctx"] = (bot, dp, db, hub)
+        app.router.add_get("/", lambda r: web.Response(text="Ludo King Tournament is alive 🎲"))
         app.router.add_get("/healthz", lambda r: web.Response(text="ok"))
         SimpleRequestHandler(dispatcher=dp, bot=bot, secret_token=settings.webhook_secret[:256]).register(app, path=path)
         setup_application(app, dp, bot=bot)
+        setup_routes(app, hub, db, bot)
         app.on_startup.append(on_startup)
         app.on_cleanup.append(on_cleanup)
         return app

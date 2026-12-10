@@ -1,11 +1,10 @@
-# Render Blueprint — New + > Blueprint, GitHub repo select karo.
-# NOTE: plan / region / Postgres free-tier rules Render pe change hote rehte hain —
-# deploy se pehle render.com/pricing check kar lena.
+# Render Blueprint — New + > Blueprint, select your GitHub repo.
+# The database is Upstash Redis (free tier) — nothing to provision on Render.
 services:
   - type: web
-    name: ludo-royale-bot
+    name: ludo-king-tournament
     runtime: python
-    plan: starter            # free chahiye to "free" (15 min idle pe sleep hota hai — README dekho)
+    plan: free               # free plan sleeps when idle; ping /healthz with UptimeRobot every 5 min
     buildCommand: pip install -r requirements.txt
     startCommand: python -m bot.main
     healthCheckPath: /healthz
@@ -13,20 +12,14 @@ services:
       - key: PYTHON_VERSION
         value: "3.12.7"
       - key: BOT_TOKEN
-        sync: false            # dashboard me daalna (BotFather token)
-      - key: ADMIN_IDS
-        sync: false            # tumhari numeric Telegram ID, comma separated
+        sync: false            # BotFather token — set in the Render dashboard only
+      - key: UPSTASH_REDIS_URL
+        sync: false            # rediss://default:<password>@<host>:6379 (Upstash console -> TCP)
       - key: WEBHOOK_SECRET
         generateValue: true
+      - key: OWNER_ID
+        value: "5756431630"
+      - key: BOT_USERNAME
+        value: "LUDO_KING_TOURNAMENT_APP"
       - key: USE_CUSTOM_EMOJI
-        value: "0"             # Premium emoji IDs daalne ke baad "1"
-      - key: CUSTOM_EMOJI
-        value: "{}"
-      - key: DATABASE_URL
-        fromDatabase:
-          name: ludo-db
-          property: connectionString
-
-databases:
-  - name: ludo-db
-    plan: basic-256mb        # free Postgres ki expiry hoti hai — persistent chahiye to paid ya Neon/Supabase
+        value: "0"
